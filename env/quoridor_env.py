@@ -3,13 +3,14 @@ from gymnasium import spaces
 import numpy as np
 from .rule_engine import QuoridorRuleEngine
 
+
 class QuoridorEnv(gym.Env):
     metadata = {"render_modes": ["human", "ansi"]}
 
-    def __init__(self, render_mode=None):
+    def __init__(self, opponent_policy=None):
         super().__init__()
-        # 1. 룰 엔진 초기화
         self.engine = QuoridorRuleEngine()
+        self.opponent_policy = opponent_policy # 상대방 에이전트 모델(DQN, PPO 등) 전달 가능
         
         # 2. Action Space (중간보고서 기준 132 or 136차원 이산 행동)
         self.action_space = spaces.Discrete(132)
@@ -28,19 +29,18 @@ class QuoridorEnv(gym.Env):
         return obs, {}
 
     def step(self, action):
-        # 1. 유효하지 않은 행동이 들어왔을 때의 페널티 처리 (안전장치)
-        if not self.action_masks()[action]:
-            return self._get_obs(), -10.0, True, False, {"error": "invalid_action"}
+        # 1. 내 행동 적용
+        self.engine.apply_action(action, is_agent_turn=True)
+        
+        # 2. 상대방 행동 결정 (opponent_policy가 있으면 그 모델 사용, 없으면 랜덤)
+        if self.opponent_policy is not None:
+            # 상대 모델이 action을 예측하게 함
+            obs = self._get_obs(is_agent_turn=False) 
+            opponent_action, _ = self.opponent_policy.predict(obs, deterministic=True)
+        else:
+            opponent_action = self._get_random_opponent_action()
             
-        # 2. 룰 엔진에 행동 적용
-        self.engine.apply_action(action)
-        
-        # 3. 보상(Reward) 셰이핑 (전진 시 +2, 후퇴 시 -2 등)
-        reward = self._calculate_reward()
-        
-        # 4. 종료 조건 판별 (에이전트가 목표 행에 도달했는가?)
-        terminated = self._check_win_condition()
-        truncated = False # 최대 턴 수 초과 시 True로 설정
+        self.engine.apply_action(opponent_action, is_agent_turn=False)
         
         return self._get_obs(), reward, terminated, truncated, {}
 

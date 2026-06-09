@@ -1,0 +1,10 @@
+# 로그와 텐서보드
+logs/
+tensorboard/
+
+# 임시 데이터
+data/
+
+# Python 캐시
+__pycache__/
+*.pyc
