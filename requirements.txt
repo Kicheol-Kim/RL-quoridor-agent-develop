@@ -1,0 +1,18 @@
+# 코어 수학 및 배열 연산
+numpy>=1.21.0
+
+# 강화학습 환경 표준 API (과거의 gym을 대체하는 최신 표준)
+gymnasium>=0.28.1
+
+# 딥러닝 프레임워크 (Stable-Baselines3의 백엔드)
+torch>=2.0.0
+
+# 강화학습 알고리즘 라이브러리 (DQN, PPO 등)
+stable-baselines3>=2.0.0
+
+# MaskablePPO를 사용하기 위한 SB3 확장팩 (Action Masking용 필수 패키지 ⭐️)
+sb3-contrib>=2.0.0
+
+# 학습 결과 및 기보 데이터 시각화 (Day 8~9 보고서용)
+matplotlib>=3.5.0
+seaborn>=0.11.2
