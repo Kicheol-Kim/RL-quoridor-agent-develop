@@ -1,6 +1,8 @@
 # sanity_check.py
+# 환경 검증용 실행파일 
 import numpy as np
 from env.quoridor_env import QuoridorEnv # 환경 경로에 맞게 import 수정 필요
+
 
 def run_sanity_check(episodes=1000):
     print(f"🚀 쿼리도 환경 스트레스 테스트 시작 ({episodes} 에피소드)")
@@ -53,7 +55,7 @@ def run_sanity_check(episodes=1000):
     print(f"발생한 에러: {error_count} 개")
     
     if error_count == 0:
-        print("✅ 완벽합니다! 환경에 치명적인 룰 엔진 버그가 없습니다. DQN 학습으로 넘어가도 좋습니다.")
+        print("✅ 완벽합니다! 환경에 치명적인 룰 엔진 버그가 없습니다.")
     else:
         print("⚠️ 에러가 발생했습니다. rule_engine.py의 BFS나 겹침 판정 로직을 디버깅해야 합니다.")
 

@@ -21,6 +21,9 @@ class QuoridorEnv(gym.Env):
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         self.engine.reset()
+        
+        self.current_step = 0 
+        
         obs = self._get_obs()
         return obs, {}
 
@@ -143,7 +146,7 @@ class QuoridorEnv(gym.Env):
         상대방 시점에서의 Valid Action 중 하나를 무작위로 선택합니다.
         """
         # (실제 구현 시에는 상대방 기준의 action_mask를 구해서 np.random.choice로 뽑습니다)
-        valid_actions = [i for i in range(self.action_space.n) if self.engine.is_valid_action(i, is_agent=False)]
+        valid_actions = [i for i in range(self.action_space.n) if self.engine.is_valid_action(i, is_agent_turn=False)]
         if not valid_actions:
             return None
         return np.random.choice(valid_actions)
