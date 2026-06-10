@@ -29,19 +29,19 @@ class QuoridorEnv(gym.Env):
         return obs, {}
 
     def step(self, action):
-        # 1. 내 행동 적용
-        self.engine.apply_action(action, is_agent_turn=True)
+        # 1. 내 행동 (DQN/PPO 에이전트)
+        _, _, done, truncated, _ = self.engine.apply_action(action, is_agent_turn=True)
         
-        # 2. 상대방 행동 결정 (opponent_policy가 있으면 그 모델 사용, 없으면 랜덤)
-        if self.opponent_policy is not None:
-            # 상대 모델이 action을 예측하게 함
-            obs = self._get_obs(is_agent_turn=False) 
-            opponent_action, _ = self.opponent_policy.predict(obs, deterministic=True)
+        # 2. 상대방 행동 (A* 에이전트 또는 정책 에이전트)
+        if self.opponent_policy:
+            obs = self._get_obs(is_agent_turn=False)
+            opp_action, _ = self.opponent_policy.predict(obs)
         else:
-            opponent_action = self._get_random_opponent_action()
+            # 멍청한 랜덤 대신 A* 사용 추천
+            opp_action = self._get_astar_opponent_action()
             
-        self.engine.apply_action(opponent_action, is_agent_turn=False)
-        
+        self.engine.apply_action(opp_action, is_agent_turn=False)
+           
         return self._get_obs(), reward, terminated, truncated, {}
 
     def action_masks(self):

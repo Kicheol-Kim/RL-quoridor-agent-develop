@@ -1,9 +1,13 @@
 import json
 import os
+import sys
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 import glob
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
+
 
 def plot_match_results(json_filepath):
     with open(json_filepath, 'r', encoding='utf-8') as f:
