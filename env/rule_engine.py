@@ -181,3 +181,59 @@ class QuoridorRuleEngine:
 
             if is_agent_turn: self.agent_walls_left -= 1
             else: self.opponent_walls_left -= 1
+
+    def get_shortest_path_length(self, is_agent=True):
+        """BFS를 사용하여 현재 위치에서 목표 라인까지의 최단 이동 턴 수를 반환합니다."""
+        start_pos = self.agent_pos if is_agent else self.opponent_pos
+        goal_row = self.my_goal_row if is_agent else self.opponent_goal_row
+        
+        queue = deque([(start_pos[0], start_pos[1], 0)]) # (r, c, distance)
+        visited = set([(start_pos[0], start_pos[1])])
+        
+        while queue:
+            r, c, dist = queue.popleft()
+            
+            if r == goal_row:
+                return dist # 목표 라인 도달 시 최단 거리 반환
+                
+            # 4방향 탐색 (is_valid_move 등 벽에 막히지 않았는지 체크하는 기존 로직 활용)
+            for dr, dc in [(-1,0), (1,0), (0,-1), (0,1)]:
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < 9 and 0 <= nc < 9 and (nr, nc) not in visited:
+                    # 벽으로 막혀있지 않다면 큐에 추가 (이 부분은 기존 룰엔진의 벽 판정 함수를 사용하세요)
+                    if not self.is_wall_blocking(r, c, nr, nc): 
+                        visited.add((nr, nc))
+                        queue.append((nr, nc, dist + 1))
+                        
+        return 999 # 길이 막힌 경우 (사실상 발생하면 안 됨)
+    
+    def is_wall_blocking(self, r1, c1, r2, c2):
+        """
+        두 인접한 좌표 (r1, c1)과 (r2, c2) 사이에 벽이 설치되어 이동이 막혀있는지 확인합니다.
+        (h_walls와 v_walls가 8x8 배열이라고 가정)
+        """
+        # 아래로 이동 (r1 -> r1 + 1)
+        if r2 == r1 + 1 and c1 == c2:
+            left_wall = self.h_walls[r1, c1 - 1] if c1 > 0 else False
+            right_wall = self.h_walls[r1, c1] if c1 < 8 else False
+            return left_wall or right_wall
+            
+        # 위로 이동 (r1 -> r1 - 1)
+        elif r2 == r1 - 1 and c1 == c2:
+            left_wall = self.h_walls[r2, c1 - 1] if c1 > 0 else False
+            right_wall = self.h_walls[r2, c1] if c1 < 8 else False
+            return left_wall or right_wall
+            
+        # 오른쪽으로 이동 (c1 -> c1 + 1)
+        elif r1 == r2 and c2 == c1 + 1:
+            top_wall = self.v_walls[r1 - 1, c1] if r1 > 0 else False
+            bottom_wall = self.v_walls[r1, c1] if r1 < 8 else False
+            return top_wall or bottom_wall
+            
+        # 왼쪽으로 이동 (c1 -> c1 - 1)
+        elif r1 == r2 and c2 == c1 - 1:
+            top_wall = self.v_walls[r1 - 1, c2] if r1 > 0 else False
+            bottom_wall = self.v_walls[r1, c2] if r1 < 8 else False
+            return top_wall or bottom_wall
+            
+        return False

@@ -7,10 +7,10 @@ from .rule_engine import QuoridorRuleEngine
 class QuoridorEnv(gym.Env):
     metadata = {"render_modes": ["human", "ansi"]}
 
-    def __init__(self, opponent_policy=None):
+    def __init__(self, opponent_model=None):
         super().__init__()
         self.engine = QuoridorRuleEngine()
-        self.opponent_policy = opponent_policy # 상대방 에이전트 모델(DQN, PPO 등) 전달 가능
+        self.opponent_model = opponent_model # 상대방 에이전트 모델(DQN, PPO 등) 전달 가능
         
         # 2. Action Space (중간보고서 기준 132 or 136차원 이산 행동)
         self.action_space = spaces.Discrete(132)
@@ -19,30 +19,27 @@ class QuoridorEnv(gym.Env):
         # 신경망이 학습하기 좋도록 0~1 사이의 값으로 정규화된 Box 사용
         self.observation_space = spaces.Box(low=0.0, high=1.0, shape=(140,), dtype=np.float32)
 
+
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         self.engine.reset()
-        
         self.current_step = 0 
         
-        obs = self._get_obs()
-        return obs, {}
-
-    def step(self, action):
-        # 1. 내 행동 (DQN/PPO 에이전트)
-        _, _, done, truncated, _ = self.engine.apply_action(action, is_agent_turn=True)
-        
-        # 2. 상대방 행동 (A* 에이전트 또는 정책 에이전트)
-        if self.opponent_policy:
-            obs = self._get_obs(is_agent_turn=False)
-            opp_action, _ = self.opponent_policy.predict(obs)
-        else:
-            # 멍청한 랜덤 대신 A* 사용 추천
-            opp_action = self._get_astar_opponent_action()
-            
-        self.engine.apply_action(opp_action, is_agent_turn=False)
-           
-        return self._get_obs(), reward, terminated, truncated, {}
+        # ⭐️ [추가] 50% 확률로 상대방(Opponent)이 먼저 시작하도록 설정 (공수 교대)
+        if np.random.rand() < 0.5:
+            if self.opponent_model is not None:
+                opp_obs = self._get_opponent_observation()
+                valid_masks = self._get_opponent_action_masks()
+                opp_action, _ = self.opponent_model.predict(opp_obs, action_masks=valid_masks, deterministic=True)
+            else:
+                valid_masks = self._get_opponent_action_masks()
+                valid_idx = np.where(valid_masks == True)[0]
+                opp_action = np.random.choice(valid_idx) if len(valid_idx) > 0 else None
+                
+            if opp_action is not None:
+                self.engine.apply_action(opp_action, is_agent_turn=False)
+                
+        return self._get_obs(), {}
 
     def action_masks(self):
         """
@@ -87,58 +84,95 @@ class QuoridorEnv(gym.Env):
         
         return obs
     
-    def step(self, action):
+    def _get_opponent_action_masks(self):
+        """상대방 턴에서 가능한 행동(마스크)을 반환합니다."""
+        mask = np.zeros(self.action_space.n, dtype=bool)
+        for i in range(self.action_space.n):
+            mask[i] = self.engine.is_valid_action(i, is_agent_turn=False)
+        return mask
+
+    def _get_opponent_observation(self):
         """
-        에이전트가 행동을 취하면, 보상을 계산하고 상대방의 턴을 진행한 뒤 다음 상태를 반환합니다.
+        상대방 모델이 올바른 판단을 하도록, 상태 관측값(obs)의 주객을 전도합니다.
+        (내 위치 <-> 상대 위치, 내 벽 개수 <-> 상대 벽 개수 스왑)
         """
-        # 1. 불가능한 행동(반칙)에 대한 이중 안전장치
-        # MaskablePPO를 쓰면 발생할 일이 없지만, 혹시 모를 버그에 대비해 강한 페널티를 줍니다.
-        if not self.action_masks()[action]:
-            # 반칙 시 즉시 에피소드 종료 및 -10 페널티 (논문 계획 참조)
-            return self._get_obs(), -10.0, True, False, {"error": "invalid_action"}
-
-        # 행동 적용 전, 목표 지점까지의 거리 측정 (보상 셰이핑용)
-        old_dist = abs(self.engine.agent_pos[0] - self.engine.my_goal_row)
-
-        # 2. 내 에이전트의 행동을 룰 엔진에 적용
-        self.engine.apply_action(action, is_agent_turn=True)
-
-        # 3. 보상 셰이핑 (Reward Shaping) 계산
-        new_dist = abs(self.engine.agent_pos[0] - self.engine.my_goal_row)
-        reward = 0.0
+        obs = self._get_obs()
+        opp_obs = np.copy(obs)
         
-        if action < 8: # 이동 행동일 경우에만 전진/후진 보상 적용
-            if new_dist < old_dist:
-                reward = 2.0   # 전진 시 +2
-            elif new_dist > old_dist:
-                reward = -2.0  # 후퇴 시 -2
-            else:
-                reward = 0.0   # 좌우 이동은 0
+        # 1. 위치 정보 스왑 (128~129: 에이전트, 130~131: 상대)
+        opp_obs[128:130] = obs[130:132]
+        opp_obs[130:132] = obs[128:130]
+        
+        # 2. 남은 벽 개수 스왑 (132: 에이전트, 133: 상대)
+        opp_obs[132] = obs[133]
+        opp_obs[133] = obs[132]
+        
+        # 3. 목표 방향 플래그 반전 (134번 인덱스)
+        opp_obs[134] = 1.0 - obs[134]
+        
+        return opp_obs
+    
+    def step(self, action):
+        # 1. 불가능한 행동(반칙) 검증
+        if not self.action_masks()[action]:
+            return self._get_obs(), -100.0, True, False, {"error": "invalid_action"}
 
-        # 4. 내 에이전트 승리 조건 확인
-        if new_dist == 0:
+        # ⭐️ [수정] 직선거리가 아닌 'BFS 최단경로 길이'를 계산하여 이전 상태 저장
+        # (rule_engine.py에 최단경로를 구하는 함수가 있다고 가정합니다. 없으면 아래 팁 참고!)
+        old_path_len = self.engine.get_shortest_path_length(is_agent=True)
+        
+        # 2. 내 에이전트 행동 적용
+        self.engine.apply_action(action, is_agent_turn=True)
+        
+        # ⭐️ [수정] 행동 이후의 'BFS 최단경로 길이' 계산
+        new_path_len = self.engine.get_shortest_path_length(is_agent=True)
+        
+        # ----------------------------------------------------
+        # ⭐️ 3. 새로운 보상(Reward) 시스템 적용
+        # ----------------------------------------------------
+        reward = -0.25  # 기본 턴 소모 페널티 (모든 행동에 대해 감점)
+        
+        if action < 8: # 이동 행동일 경우
+            if new_path_len < old_path_len: 
+                reward += 2.0  # 정답 경로로 전진함
+            elif new_path_len > old_path_len: 
+                reward -= 2.0  # 정답 경로에서 멀어짐 (역주행)
+        else: # 벽 설치 행동일 경우
+            # (선택) 상대방의 최단 경로가 늘어났다면 추가 보상을 줄 수도 있습니다!
+            pass 
+            
+        # 4. 내 에이전트 승리 확인 (경로 길이가 0이 됨)
+        if new_path_len == 0:
             return self._get_obs(), 100.0, True, False, {"msg": "Agent Won"}
+            
+        # 5. 무승부(최대 턴 초과) 확인
+        self.current_step += 1
+        if self.current_step >= 200:
+            return self._get_obs(), reward, False, True, {"msg": "Draw"}
 
         # ----------------------------------------------------
-        # 5. 상대방(Random Agent)의 자동 턴 진행
+        # 6. 상대방(Opponent) 턴 진행
         # ----------------------------------------------------
-        opponent_action = self._get_random_opponent_action()
-        if opponent_action is not None:
-            self.engine.apply_action(opponent_action, is_agent_turn=False)
-
-            # 상대방 승리 조건 확인 (내가 패배함)
+        if self.opponent_model is not None:
+            # 상대방 모델이 있을 경우: 모델의 예측값 사용
+            opp_obs = self._get_opponent_observation()
+            valid_masks = self._get_opponent_action_masks()
+            opp_action, _ = self.opponent_model.predict(opp_obs, action_masks=valid_masks, deterministic=True)
+        else:
+            # 초기 세대(Random): 무작위 행동
+            valid_masks = self._get_opponent_action_masks()
+            valid_idx = np.where(valid_masks == True)[0]
+            opp_action = np.random.choice(valid_idx) if len(valid_idx) > 0 else None
+                
+        # 상대방 행동 적용 및 승리(나의 패배) 확인
+        if opp_action is not None:
+            self.engine.apply_action(opp_action, is_agent_turn=False)
             opp_dist = abs(self.engine.opponent_pos[0] - self.engine.opponent_goal_row)
             if opp_dist == 0:
                 return self._get_obs(), -100.0, True, False, {"msg": "Opponent Won"}
 
-        # 6. 무한 루프 방지 (최대 턴 수 도달 시 무승부 처리)
-        self.current_step += 1
-        truncated = False
-        if self.current_step >= 200: # 예: 200턴이 넘어가면 강제 종료
-            truncated = True
-
-        # 다시 내 턴이 돌아온 상태의 140차원 벡터를 반환
-        return self._get_obs(), reward, False, truncated, {}
+        # 내 턴이 돌아왔으므로 새로운 상태 반환
+        return self._get_obs(), reward, False, False, {}
 
     def _get_random_opponent_action(self):
         """

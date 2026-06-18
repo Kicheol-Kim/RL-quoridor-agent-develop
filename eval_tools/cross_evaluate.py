@@ -17,11 +17,18 @@ from env.quoridor_env import QuoridorEnv
 from recorder.match_logger import MatchLogger
 
 def evaluate_models(num_games=1000):
-    print(f"⚔️ [DQN vs PPO] 세기의 대결을 시작합니다! (총 {num_games} 게임)")
     
     dqn_model = DQN.load("./logs/dqn/dqn_quoridor_final")
     ppo_model = MaskablePPO.load("./logs/ppo/ppo_quoridor_final")
+    ppo_gen0_model = MaskablePPO.load("./logs/ppo/ppo_quoridor_gen0")
+    ppo_gen1_model = MaskablePPO.load("./logs/ppo/ppo_quoridor_gen1")
+    ppo_gen2_model = MaskablePPO.load("./logs/ppo/ppo_quoridor_gen2")
+    ppo_gen3_model = MaskablePPO.load("./logs/ppo/ppo_quoridor_gen3")
+    ppo_gen4_model = MaskablePPO.load("./logs/ppo/ppo_quoridor_gen4")
+    
 
+    print(f"⚔️ [DQN vs PPO] 세기의 대결을 시작합니다! (총 {num_games} 게임)")
+    
     env = QuoridorEnv()
     logger = MatchLogger()
     

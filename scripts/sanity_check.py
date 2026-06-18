@@ -1,5 +1,11 @@
 # sanity_check.py
-# 환경 검증용 실행파일 
+# 환경 검증용 실행파일
+
+import sys
+import os
+# ⭐️ 현재 파일(scripts/sanity_check.py)의 부모 폴더(최상단) 경로를 파이썬 경로에 추가합니다.
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 import numpy as np
 from env.quoridor_env import QuoridorEnv # 환경 경로에 맞게 import 수정 필요
 
